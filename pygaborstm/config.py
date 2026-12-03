@@ -31,8 +31,12 @@ class Config:
     tau_ms : float, default 8.0
         Time constant (ms) for the leaky-integration stage of the
         spectrogram.
-    frmlen_ms : float, default 16.0
-        Spectrogram frame length in ms (downsampling factor after y5).
+    frmlen_ms : float, default 8.0
+        Spectrogram frame hop in ms (downsampling factor after y5). The
+        frame rate is ``1000 / frmlen_ms`` and the highest resolvable
+        modulation rate is half of that. 8 ms frames give 125 Hz and a
+        62.5 Hz limit, so the top 32 Hz rate channel is resolved; with
+        16 ms frames the limit is 31.25 Hz and 32 Hz aliases.
     filter_order : int, default 4
         Number of biquad cascades per gammatone filter. Higher values
         produce sharper filters at proportionally higher cost.
@@ -53,7 +57,7 @@ class Config:
     rsf_frame_shift_ms : int, default 10
         RSF hop size in ms. Rounded down to a whole number of spectrogram
         frames (at least one), so with the default ``frmlen_ms`` a 10 ms
-        request gives a 16 ms hop. ``RSF.times`` reports the actual hop.
+        request gives an 8 ms hop. ``RSF.times`` reports the actual hop.
     """
 
     # General
@@ -65,7 +69,7 @@ class Config:
     f_min: float = 180.0
     octaves: float = 5.3
     tau_ms: float = 8.0
-    frmlen_ms: float = 16.0
+    frmlen_ms: float = 8.0
 
     # Gammatone
     filter_order: int = 4

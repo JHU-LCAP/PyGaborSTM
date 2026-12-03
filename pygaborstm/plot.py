@@ -57,7 +57,7 @@ def plt_spectrogram(
     title: str = "Auditory Spectrogram",
     figsize: tuple = (12, 6),
     cmap: str = "viridis",
-    frmlen_ms: float = 16.0,
+    frmlen_ms: float = 8.0,
     ax: Axes | None = None,
     show_colorbar: bool = True,
     title_fontsize: int = 12,
@@ -77,8 +77,8 @@ def plt_spectrogram(
         Figure size. Only used when ``ax`` is None.
     cmap : str, default "viridis"
         Matplotlib colormap.
-    frmlen_ms : float, default 16.0
-        Frame length in ms, used to compute the time axis when a raw
+    frmlen_ms : float, default 8.0
+        Frame hop in ms, used to compute the time axis when a raw
         array is passed.
     ax : matplotlib.axes.Axes, optional
         Axes to draw on. If None, a new figure is created and shown.
@@ -152,7 +152,7 @@ def plt_spectrogram_grid(
     n_cols: int = 4,
     figsize: tuple | None = None,
     cmap: str = "viridis",
-    frmlen_ms: float = 16.0,
+    frmlen_ms: float = 8.0,
     suptitle: str | None = None,
     save_path: str | None = None,
 ) -> None:
@@ -171,8 +171,8 @@ def plt_spectrogram_grid(
         rows if not given.
     cmap : str, default "viridis"
         Matplotlib colormap.
-    frmlen_ms : float, default 16.0
-        Frame length in ms, used when raw arrays are passed.
+    frmlen_ms : float, default 8.0
+        Frame hop in ms, used when raw arrays are passed.
     suptitle : str, optional
         Overall figure title.
     save_path : str, optional
@@ -379,7 +379,7 @@ def plt_rsf(
     ax.tick_params(axis="both", labelsize=tick_fontsize)
 
     if show_colorbar and standalone:
-        plt.colorbar(im, ax=ax, label="Modulation Energy")
+        plt.colorbar(im, ax=ax, label="Modulation magnitude")
 
     if standalone:
         plt.tight_layout()

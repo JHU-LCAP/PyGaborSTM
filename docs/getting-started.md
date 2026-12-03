@@ -96,6 +96,6 @@ config = stm.Config(
 )
 ```
 
-The RSF hop (`rsf_frame_shift_ms`) advances in whole spectrogram frames, so the default 10 ms request gives a 16 ms hop; `rsf.times` reports the actual one.
+The RSF hop (`rsf_frame_shift_ms`) advances in whole spectrogram frames, so the default 10 ms request gives an 8 ms hop (one frame); `rsf.times` reports the actual one.
 
 See the [Config reference](api/config.md) for the full list of fields and their defaults.

@@ -139,6 +139,8 @@ class GaborFilterbank:
         self._cached_shape = None
         self._T = None
         self._F = None
+        self._dt = None
+        self._df = None
         self._pad_shape = None
         self._crop_t = None
         self._crop_f = None
@@ -170,8 +172,9 @@ class GaborFilterbank:
         """Actual RSF hop in ms, after quantisation to whole frames.
 
         The hop can only advance in whole spectrogram frames, so a
-        requested ``rsf_frame_shift_ms`` below ``frmlen_ms`` is rounded up
-        to one frame. With the defaults, a requested 10 ms becomes 16 ms.
+        requested ``rsf_frame_shift_ms`` is rounded down to whole frames,
+        and one below ``frmlen_ms`` is rounded up to a single frame. With
+        the defaults, a requested 10 ms becomes 8 ms.
         """
         shift = getattr(self, "_frame_shift", None)
         if shift is None:
@@ -250,6 +253,11 @@ class GaborFilterbank:
             xp.arange(n_freq, dtype=self.float_dtype) - n_freq / 2
         ) * octaves_per_bin
         self._T, self._F = xp.meshgrid(t_grid, f_grid, indexing="ij")
+        # Grid cell area. The kernel is a unit-area Gaussian in continuous
+        # (s, octave) units, so its sum over the grid is 1 / (dt * df)
+        # unless the amplitude carries the cell area.
+        self._dt = self.time_per_frame
+        self._df = octaves_per_bin
 
         # FFT padding
         self._pad_shape = (
@@ -353,6 +361,11 @@ class GaborFilterbank:
         Create a 2D Gabor filter.
 
         F(ω, Ω, t, f) = α/(2πσ_t σ_f) * exp(-0.5(t₁²/σ_t² + f₁²/σ_f²)) * exp(2πj(ωt + Ωf))
+
+        The envelope has unit area in (s, octave) units, so each sample is
+        scaled by the grid cell area dt * df: the discrete envelope then
+        sums to α, the gain at (ω, Ω) is α, and the output is in
+        spectrogram units regardless of frame hop or channel density.
         """
         xp = self.xp
 
@@ -363,9 +376,8 @@ class GaborFilterbank:
         t1 = T * xp.cos(theta) + F * xp.sin(theta)
         f1 = -T * xp.sin(theta) + F * xp.cos(theta)
 
-        gaussian = (alpha / (2 * xp.pi * sigma_t * sigma_f)) * xp.exp(
-            -0.5 * (t1**2 / sigma_t**2 + f1**2 / sigma_f**2)
-        )
+        amplitude = alpha * self._dt * self._df / (2 * xp.pi * sigma_t * sigma_f)
+        gaussian = amplitude * xp.exp(-0.5 * (t1**2 / sigma_t**2 + f1**2 / sigma_f**2))
         carrier = xp.exp(2j * xp.pi * (omega * T + Omega * F))
 
         return (gaussian * carrier).astype(self.complex_dtype)
