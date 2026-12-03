@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pytest
 
@@ -279,8 +281,10 @@ class TestKernelNormalisation:
 
         A cos(2π(ωt + Ωf)) = (A/2)(e^{+jφ} + e^{-jφ}). The complex kernel
         tuned to (ω, Ω) passes the first term with gain alpha (its envelope
-        sums to alpha) and rejects the second (the envelope's transform at
-        (2ω, 2Ω) is exp(-π²) relative). Nothing else rescales: the
+        sums to alpha) and rejects the second: for the untruncated kernel,
+        with sigma half a period on each axis, the envelope's transform at
+        (2ω, 2Ω) is exp(-2π²) per axis relative to its peak, exp(-4π²) in
+        all. Nothing else rescales: the
         spectrogram reaches the Gabor stage as is, and the frame integration
         averages a magnitude that is constant away from the edges. Measured
         0.5000 * A at alpha = 1 for every hop and channel count tried. A
@@ -290,3 +294,51 @@ class TestKernelNormalisation:
         spec = _ripple_spectrogram(rate, scale, 8.0, n_freq=128, amplitude=amplitude)
         peak = _matched_peak(model.compute(spec), rate, scale)
         assert peak == pytest.approx(0.5 * amplitude, rel=0.10)
+
+    def test_default_bank_sums_to_alpha_on_a_long_input(self):
+        # 3 s at 8 ms. Every default kernel is within 1 % of alpha except
+        # the 0.25 c/o column, whose 2 octave sigma overhangs the 5.3 octave
+        # axis; that column keeps the Gaussian mass inside the axis.
+        model = GaborFilterbank()
+        model._ensure_shape_cache(375, 128)
+        decoded = model._decode_params(model._get_default_params())
+        sums = np.empty((len(model.rates), len(model.scales)))
+        for k, (sigma_t, sigma_f, theta, alpha) in enumerate(decoded):
+            i, j = divmod(k, len(model.scales))
+            kernel = model._create_gabor_filter(
+                model.rates[i],
+                model.scales[j],
+                model._T,
+                model._F,
+                sigma_t,
+                sigma_f,
+                theta,
+                alpha,
+            )
+            sums[i, j] = np.abs(kernel).sum() / alpha
+        truncated = model.scales == 0.25
+        np.testing.assert_allclose(sums[:, ~truncated], 1.0, rtol=0.01)
+        inside = math.erf((model.bandwidth_oct / 2) / (2.0 * math.sqrt(2)))
+        np.testing.assert_allclose(sums[:, truncated], inside, rtol=0.01)
+
+    def test_truncated_kernel_gain_is_its_envelope_mass(self):
+        model = GaborFilterbank()
+        spec = _ripple_spectrogram(8.0, 0.25, 8.0, n_freq=128, duration_s=3.0)
+        peak = _matched_peak(model.compute(spec), 8.0, 0.25)
+        inside = math.erf((model.bandwidth_oct / 2) / (2.0 * math.sqrt(2)))
+        assert peak == pytest.approx(0.5 * inside, rel=0.03)
+
+    def test_short_input_truncates_low_rates(self):
+        # 62 frames at 8 ms is 0.5 s; the 2 Hz envelope has sigma 0.25 s.
+        model = GaborFilterbank()
+        model._ensure_shape_cache(62, 128)
+        kernel = model._create_gabor_filter(2.0, 1.0, model._T, model._F)
+        half_span = 62 / 2 * 0.008
+        inside = math.erf(half_span / (0.25 * math.sqrt(2)))
+        assert np.abs(kernel).sum() == pytest.approx(inside, rel=0.02)
+
+    def test_kernel_builder_needs_the_shape_cache(self):
+        model = GaborFilterbank()
+        T, F = np.meshgrid(np.arange(4) * 0.008, np.arange(4) * 0.04, indexing="ij")
+        with pytest.raises(RuntimeError, match="_ensure_shape_cache"):
+            model._create_gabor_filter(4.0, 1.0, T, F)

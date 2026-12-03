@@ -23,13 +23,14 @@ class TestAuditorySpectrogram:
         result = model.spectrogram(audio_tone)
         assert not np.any(np.isnan(result.data))
 
-    def test_non_negative(self, audio_tone):
-        """After rectification and compression, values should be non-negative."""
+    def test_non_negative_up_to_resampler_ringing(self, audio_tone):
+        """Rectification and compression leave nothing negative, except that
+        the anti-alias FIR in the frame downsampler rings on the tone's onset.
+        That dips below zero by under 1% of the peak at an 8 ms hop and
+        happened to stay positive at 16 ms. Allow the ringing, nothing more.
+        """
         model = stm.PyGaborSTM()
         result = model.spectrogram(audio_tone)
-        # The anti-alias FIR in the frame downsampler rings on the tone's onset
-        # and dips below zero by under 1% of the peak at an 8 ms hop; it stays
-        # positive at 16 ms by luck. Allow the ringing, nothing more.
         assert result.data.min() > -0.02 * result.data.max()
 
     def test_silence_near_zero(self, audio_silence):

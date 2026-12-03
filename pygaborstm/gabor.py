@@ -366,8 +366,20 @@ class GaborFilterbank:
         scaled by the grid cell area dt * df: the discrete envelope then
         sums to α, the gain at (ω, Ω) is α, and the output is in
         spectrogram units regardless of frame hop or channel density.
+
+        That holds for an envelope that lies inside the grid. One the grid
+        truncates sums to the Gaussian mass that fits: with the default
+        5.3 octave range the 0.25 cycles/octave kernels (σ_f = 2 octaves)
+        sum to 0.81 α, and the 2 Hz kernels (σ_t = 0.25 s) lose a third of
+        their mass on a 0.5 s input and 5 % on a 1 s input. The rest of the
+        default bank is within 1 % of α on inputs of a second or more.
         """
         xp = self.xp
+        if self._dt is None:
+            raise RuntimeError(
+                "_ensure_shape_cache(n_time, n_freq) must run before kernels "
+                "are built; the kernel amplitude carries the grid spacing."
+            )
 
         omega_abs = max(abs(omega), 0.5)
         sigma_t = sigma_t_mult / omega_abs
