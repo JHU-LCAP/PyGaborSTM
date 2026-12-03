@@ -98,4 +98,6 @@ config = stm.Config(
 
 The RSF hop (`rsf_frame_shift_ms`) advances in whole spectrogram frames, so the default 10 ms request gives an 8 ms hop (one frame); `rsf.times` reports the actual one.
 
+RSF values are averaged magnitudes of the Gabor filter outputs, in the units of the compressed spectrogram. Each kernel is scaled by the grid cell area, so its gain at its own rate and scale is one whatever the frame hop and channel count, and results from different settings are comparable. Releases up to 0.1.1 did not apply this scaling; their values are larger by 1 / (dt × df), where dt is the frame hop in seconds and df the channel spacing in octaves, which is 1509 at the old 16 ms default. Kernels wider than the spectrogram are truncated and have a lower gain, 0.81 for the 0.25 cycles/octave kernels on the default 5.3 octave axis.
+
 See the [Config reference](api/config.md) for the full list of fields and their defaults.
