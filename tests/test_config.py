@@ -17,7 +17,7 @@ class TestConfig:
         assert cfg.f_min == 180.0
         assert cfg.octaves == 5.3
         assert cfg.tau_ms == 8.0
-        assert cfg.frmlen_ms == 16.0
+        assert cfg.frmlen_ms == 8.0
 
         # Gammatone
         assert cfg.filter_order == 4

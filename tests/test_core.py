@@ -138,13 +138,13 @@ class TestCpuFallback:
 class TestFrameTimes:
     def test_times_use_effective_hop_not_requested(self, audio_tone):
         # Regression: the hop quantises to whole spectrogram frames, so the
-        # default 10 ms request becomes 16 ms, but times were labelled 10 ms
-        # and came out 1.6x short.
+        # default 10 ms request becomes one 8 ms frame, but times were
+        # labelled with the requested 10 ms.
         model = stm.PyGaborSTM()
         rsf = model.compute(audio_tone)
 
-        assert model._gabor_model.effective_frame_shift_ms == 16.0
-        np.testing.assert_allclose(rsf.times[-1], (rsf.n_frames - 1) * 0.016)
+        assert model._gabor_model.effective_frame_shift_ms == 8.0
+        np.testing.assert_allclose(rsf.times[-1], (rsf.n_frames - 1) * 0.008)
 
     def test_compute_and_rsf_agree_on_times(self, audio_tone):
         model = stm.PyGaborSTM()
