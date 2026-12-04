@@ -10,6 +10,11 @@ PyGaborSTM is a Python library for extracting Rate-Scale-Frequency (RSF) represe
 The project is `PyGaborSTM`; the package you install and import is lowercase
 `pygaborstm`.
 
+![Auditory spectrogram and rate-scale representation of a 3 s speech excerpt](https://raw.githubusercontent.com/JHU-LCAP/PyGaborSTM/main/docs/assets/readme_example.png)
+
+Auditory spectrogram (left) and rate-scale representation (right) of a 3 s
+excerpt of a LibriVox reading, produced by the [example](#example) below.
+
 > **Status:** early 0.x release. The API may still change in
 > backwards-incompatible ways before 1.0.
 
@@ -120,6 +125,33 @@ stm.plot.plt_rsf(rsf, fold=True)  # symmetric folding
 ```
 
 See `notebooks/example_usage.ipynb` for more examples.
+
+### Example
+
+The figure at the top of this page was made with the code below on a 3 s
+speech excerpt. `resolution="high"` gives 40 rate and 24 scale channels
+instead of the default 10 and 6, which is what makes the right-hand panel
+smooth.
+
+```python
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import resample_poly
+import matplotlib.pyplot as plt
+import pygaborstm as stm
+
+sr, audio = wavfile.read("speech.wav")                       # mono
+audio = resample_poly(audio.astype(np.float32), 16000, sr)   # Config.sample_rate is 16 kHz
+
+model = stm.PyGaborSTM(stm.Config(resolution="high"))
+spec = model.spectrogram(audio)
+rsf = model.rsf(spec)
+
+fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(12, 4), width_ratios=[1.5, 1])
+stm.plot.plt_spectrogram(spec, ax=ax0, title="Auditory spectrogram")
+stm.plot.plt_rsf(rsf, ax=ax1, title="Rate-scale representation")
+fig.tight_layout()
+```
 
 ### Notebooks and their audio
 
