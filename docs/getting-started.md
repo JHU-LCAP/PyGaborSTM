@@ -81,6 +81,31 @@ stm.plot.plt_rsf(rsf, fold=True)  # symmetric folding
 
 See [`notebooks/example_usage.ipynb`](https://github.com/JHU-LCAP/PyGaborSTM/blob/main/notebooks/example_usage.ipynb) in the repo for a worked example.
 
+## Saving results
+
+`Spectrogram` and `RSF` both have `save` and `load`, which write the data and its axes to one `.npz` file and read it back:
+
+```python
+rsf.save("tone.npz")
+rsf = stm.RSF.load("tone.npz")
+```
+
+The full RSF is about 4 MB per second of audio on the default grid and grows with the rate and scale grid, so for a corpus it is usually better to keep the summaries you will analyse, which are kilobytes:
+
+```python
+np.savez("tone_summary.npz",
+         rate_scale=rsf.rate_scale_matrix(),   # scales x rates, what plt_rsf draws
+         over_time=rsf.mean_over_time(),       # rates x scales x freq
+         rates=rsf.rates, scales=rsf.scales, freqs=rsf.freqs)
+```
+
+To save a plot, pass `show=False` so the figure is still open when you write it. On the inline backend of notebooks and Spyder, showing a figure also closes it, which is why a `savefig` after a bare `plt_rsf(rsf)` produces an empty image:
+
+```python
+ax = stm.plot.plt_rsf(rsf, show=False)
+ax.figure.savefig("tone.png", dpi=150)
+```
+
 ## Configuration
 
 All pipeline parameters live in a single [`Config`](api/config.md) dataclass:
