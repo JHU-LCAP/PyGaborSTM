@@ -1,6 +1,8 @@
 """Data classes for spectrogram and RSF representations."""
 
+import os
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
 
 import numpy as np
 
@@ -15,6 +17,32 @@ def _array_module(array):
     except ImportError:
         pass
     return np
+
+
+def _dist_version() -> str:
+    try:
+        return version("pygaborstm")
+    except PackageNotFoundError:
+        return "unknown"
+
+
+def _save_npz(path, **arrays) -> None:
+    # Open the file ourselves: np.savez(path) appends ".npz" to a path that
+    # lacks it, and a save method that writes somewhere other than asked is
+    # a trap.
+    arrays["pygaborstm_version"] = np.array(_dist_version())
+    with open(os.fspath(path), "wb") as fh:
+        np.savez(fh, **arrays)
+
+
+def _load_npz(path, kind: str, names: tuple[str, ...]) -> dict:
+    with np.load(os.fspath(path), allow_pickle=False) as z:
+        missing = [n for n in names if n not in z.files]
+        if missing:
+            raise ValueError(
+                f"{os.fspath(path)} is not a saved {kind}: missing {missing}"
+            )
+        return {n: z[n] for n in names}
 
 
 @dataclass
@@ -70,6 +98,49 @@ class Spectrogram:
         from .backend import to_numpy
 
         return to_numpy(self.data)
+
+    def save(self, path: "str | os.PathLike") -> None:
+        """Write the spectrogram and its axes to one ``.npz`` file.
+
+        The file holds the four fields plus the pygaborstm version that
+        wrote it. GPU data is copied to the host first. The path is used
+        exactly as given; no ``.npz`` suffix is appended.
+
+        Parameters
+        ----------
+        path : str or os.PathLike
+            Destination file.
+        """
+        _save_npz(
+            path,
+            data=self.to_numpy(),
+            times=np.asarray(self.times),
+            freqs=np.asarray(self.freqs),
+            sr=np.int64(self.sr),
+        )
+
+    @classmethod
+    def load(cls, path: "str | os.PathLike") -> "Spectrogram":
+        """Read a spectrogram written by :meth:`save`.
+
+        Parameters
+        ----------
+        path : str or os.PathLike
+            File written by :meth:`save`.
+
+        Returns
+        -------
+        Spectrogram
+            Host-side spectrogram.
+
+        Raises
+        ------
+        ValueError
+            If the file does not hold a saved spectrogram.
+        """
+        fields = _load_npz(path, "Spectrogram", ("data", "times", "freqs", "sr"))
+        fields["sr"] = int(fields["sr"])
+        return cls(**fields)
 
 
 @dataclass
@@ -135,6 +206,58 @@ class RSF:
         from .backend import to_numpy
 
         return to_numpy(self.data)
+
+    def save(self, path: "str | os.PathLike") -> None:
+        """Write the RSF and its axes to one ``.npz`` file.
+
+        The file holds the five fields plus the pygaborstm version that
+        wrote it. GPU data is copied to the host first. The path is used
+        exactly as given; no ``.npz`` suffix is appended.
+
+        The full tensor is ``n_frames * n_rates * n_scales * n_freq``
+        float32 values, about 4 MB per second of audio on the default
+        grid and twenty times that on a quarter-octave grid. When only
+        the summaries are needed afterwards, store those instead::
+
+            np.savez(path, rate_scale=rsf.rate_scale_matrix(),
+                     over_time=rsf.mean_over_time(),
+                     rates=rsf.rates, scales=rsf.scales, freqs=rsf.freqs)
+
+        Parameters
+        ----------
+        path : str or os.PathLike
+            Destination file.
+        """
+        _save_npz(
+            path,
+            data=self.to_numpy(),
+            times=np.asarray(self.times),
+            rates=np.asarray(self.rates),
+            scales=np.asarray(self.scales),
+            freqs=np.asarray(self.freqs),
+        )
+
+    @classmethod
+    def load(cls, path: "str | os.PathLike") -> "RSF":
+        """Read an RSF written by :meth:`save`.
+
+        Parameters
+        ----------
+        path : str or os.PathLike
+            File written by :meth:`save`.
+
+        Returns
+        -------
+        RSF
+            Host-side RSF.
+
+        Raises
+        ------
+        ValueError
+            If the file does not hold a saved RSF.
+        """
+        fields = _load_npz(path, "RSF", ("data", "times", "rates", "scales", "freqs"))
+        return cls(**fields)
 
     def mean_over_time(self):
         """Average across the time/frame axis.
