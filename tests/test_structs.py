@@ -1,5 +1,7 @@
 import numpy as np
+import pytest
 
+import pygaborstm as stm
 from pygaborstm.structs import RSF, Spectrogram
 
 
@@ -111,3 +113,69 @@ class TestRSF:
         up, down = self.rsf._split_by_direction()
         recon = np.concatenate([up, down], axis=1)
         np.testing.assert_array_equal(recon, self.rsf.data)
+
+
+class TestSaveLoad:
+    FIELDS = ("data", "times", "rates", "scales", "freqs")
+
+    def test_rsf_round_trip(self, rsf_from_tone, tmp_path):
+        path = tmp_path / "tone.npz"
+        rsf_from_tone.save(path)
+        back = stm.RSF.load(path)
+        for name in self.FIELDS:
+            np.testing.assert_array_equal(
+                getattr(back, name), getattr(rsf_from_tone, name)
+            )
+        assert back.data.dtype == rsf_from_tone.data.dtype
+
+    def test_spectrogram_round_trip(self, spectrogram_from_tone, tmp_path):
+        path = tmp_path / "tone.npz"
+        spectrogram_from_tone.save(path)
+        back = stm.Spectrogram.load(path)
+        for name in ("data", "times", "freqs"):
+            np.testing.assert_array_equal(
+                getattr(back, name), getattr(spectrogram_from_tone, name)
+            )
+        assert back.sr == spectrogram_from_tone.sr
+        assert isinstance(back.sr, int)
+
+    def test_path_is_used_as_given(self, rsf_from_tone, tmp_path):
+        # np.savez(path) would silently write tone.rsf.npz.
+        path = tmp_path / "tone.rsf"
+        rsf_from_tone.save(path)
+        assert path.exists()
+        assert not (tmp_path / "tone.rsf.npz").exists()
+        assert stm.RSF.load(path).shape == rsf_from_tone.shape
+
+    def test_file_records_the_writing_version(self, rsf_from_tone, tmp_path):
+        from importlib.metadata import version
+
+        path = tmp_path / "tone.npz"
+        rsf_from_tone.save(path)
+        with np.load(path) as z:
+            assert str(z["pygaborstm_version"]) == version("pygaborstm")
+
+    def test_wrong_kind_of_file_is_rejected(
+        self, spectrogram_from_tone, rsf_from_tone, tmp_path
+    ):
+        spectrogram_from_tone.save(tmp_path / "spec.npz")
+        with pytest.raises(ValueError, match="not a saved RSF"):
+            stm.RSF.load(tmp_path / "spec.npz")
+        rsf_from_tone.save(tmp_path / "rsf.npz")
+        with pytest.raises(ValueError, match="not a saved Spectrogram"):
+            stm.Spectrogram.load(tmp_path / "rsf.npz")
+
+    def test_gpu_rsf_is_saved_as_host_arrays(self, rsf_from_tone, tmp_path):
+        cp = pytest.importorskip("cupy")
+        on_gpu = stm.RSF(
+            cp.asarray(rsf_from_tone.data),
+            rsf_from_tone.times,
+            rsf_from_tone.rates,
+            rsf_from_tone.scales,
+            rsf_from_tone.freqs,
+        )
+        path = tmp_path / "gpu.npz"
+        on_gpu.save(path)
+        back = stm.RSF.load(path)
+        assert isinstance(back.data, np.ndarray)
+        np.testing.assert_array_equal(back.data, rsf_from_tone.data)

@@ -52,6 +52,51 @@ def _get_freq_ticks(freqs: np.ndarray):
     return positions, labels
 
 
+def _octave_ticks(values: np.ndarray) -> tuple[list[int], list[str]]:
+    """Index and label of every entry whose magnitude is a power of two.
+
+    A grid without any gets an entry on every column, thinned to at
+    most 16.
+    """
+    mags = np.abs(values)
+    with np.errstate(divide="ignore"):
+        log2 = np.log2(mags)
+    octave = (mags > 0) & np.isclose(log2, np.round(log2), atol=1e-6)
+    idx = np.flatnonzero(octave)
+    if idx.size == 0:
+        idx = np.arange(0, values.size, max(1, int(np.ceil(values.size / 16))))
+    return idx.tolist(), [f"{values[i]:g}" for i in idx]
+
+
+def _tick_columns(values, n_cols: int) -> tuple[list[float], list[str]]:
+    """Tick positions and labels for a rate or scale axis drawn over
+    ``n_cols`` columns.
+
+    Ticks follow the grid the caller used: one per power of two in
+    ``values``, at that value's own column. When ``values`` is not one
+    per column (anchor rates passed for an interpolated grid, say) the
+    labels are placed by log position instead, negatives on the left
+    half.
+    """
+    values = np.asarray(values, dtype=np.float64)
+    idx, labels = _octave_ticks(values)
+    if values.size == n_cols:
+        return idx, labels
+
+    mags = np.abs(values)
+    vmin, vmax = mags[mags > 0].min(), mags.max()
+    span = np.log2(vmax / vmin) if vmax > vmin else 1.0
+    frac = np.log2(mags[idx] / vmin) / span
+    if np.any(values < 0):
+        half = n_cols / 2
+        pos = np.where(
+            values[idx] < 0, (half - 1) * (1 - frac), half + (half - 1) * frac
+        )
+    else:
+        pos = (n_cols - 1) * frac
+    return pos.tolist(), labels
+
+
 def plt_spectrogram(
     spectrogram: Spectrogram | np.ndarray,
     title: str = "Auditory Spectrogram",
@@ -64,6 +109,7 @@ def plt_spectrogram(
     label_fontsize: int = 10,
     tick_fontsize: int = 9,
     interpolation: str = "bilinear",
+    show: bool = True,
 ) -> Axes:
     """Plot a single auditory spectrogram.
 
@@ -92,6 +138,11 @@ def plt_spectrogram(
         Tick label font size.
     interpolation : str, default "bilinear"
         Interpolation passed to :func:`matplotlib.axes.Axes.imshow`.
+    show : bool, default True
+        Call :func:`matplotlib.pyplot.show` once drawn. Pass False to
+        save the figure first: on the inline backend of notebooks and
+        Spyder, show also closes the figure, so a ``savefig`` after it
+        writes an empty image.
 
     Returns
     -------
@@ -142,7 +193,8 @@ def plt_spectrogram(
 
     if standalone:
         plt.tight_layout()
-        _show()
+        if show:
+            _show()
 
     return ax
 
@@ -155,6 +207,7 @@ def plt_spectrogram_grid(
     frmlen_ms: float = 8.0,
     suptitle: str | None = None,
     save_path: str | None = None,
+    show: bool = True,
 ) -> None:
     """Plot multiple spectrograms in a grid.
 
@@ -177,6 +230,11 @@ def plt_spectrogram_grid(
         Overall figure title.
     save_path : str, optional
         If given, save the figure to this path at 200 DPI before showing.
+    show : bool, default True
+        Call :func:`matplotlib.pyplot.show` once drawn. Pass False to
+        save the figure first: on the inline backend of notebooks and
+        Spyder, show also closes the figure, so a ``savefig`` after it
+        writes an empty image.
     """
     n_plots = len(data)
     if n_plots == 0:
@@ -226,7 +284,8 @@ def plt_spectrogram_grid(
         plt.savefig(save_path, dpi=200, bbox_inches="tight")
         print(f"Saved to '{save_path}'")
 
-    _show()
+    if show:
+        _show()
 
 
 def plt_rsf(
@@ -243,6 +302,7 @@ def plt_rsf(
     label_fontsize: int = 10,
     tick_fontsize: int = 9,
     square: bool = False,
+    show: bool = True,
 ) -> Axes:
     """Plot a single RSF representation as a 2D scale-by-rate heatmap.
 
@@ -279,6 +339,11 @@ def plt_rsf(
         Tick label font size.
     square : bool, default False
         Force a square aspect ratio on the axes.
+    show : bool, default True
+        Call :func:`matplotlib.pyplot.show` once drawn. Pass False to
+        save the figure first: on the inline backend of notebooks and
+        Spyder, show also closes the figure, so a ``savefig`` after it
+        writes an empty image.
 
     Returns
     -------
@@ -333,39 +398,8 @@ def plt_rsf(
     # midpoint between negative (upward) and positive (downward) rates
     ax.axvline(x=(n_rates - 1) / 2, color="white", linewidth=1, linestyle="-")
 
-    # Standard tick values (readable at any resolution)
-    STANDARD_RATES = [-32, -16, -8, -4, -2, 2, 4, 8, 16, 32]
-    STANDARD_SCALES = [0.25, 0.5, 1, 2, 4, 8]
-
-    # Map rate values to pixel positions (log-spaced)
-    rate_min, rate_max = np.min(np.abs(r_rates)), np.max(np.abs(r_rates))
-
-    rate_tick_positions = []
-    rate_tick_labels = []
-    for rate in STANDARD_RATES:
-        abs_rate = abs(rate)
-        if abs_rate < rate_min or abs_rate > rate_max:
-            continue
-        log_pos = np.log2(abs_rate / rate_min) / np.log2(rate_max / rate_min)
-        if rate < 0:
-            pixel_pos = (n_rates / 2 - 1) * (1 - log_pos)
-        else:
-            pixel_pos = (n_rates / 2) + (n_rates / 2 - 1) * log_pos
-        rate_tick_positions.append(pixel_pos)
-        rate_tick_labels.append(str(rate))
-
-    # Map scale values to pixel positions (log-spaced)
-    scale_min, scale_max = np.min(r_scales), np.max(r_scales)
-
-    scale_tick_positions = []
-    scale_tick_labels = []
-    for scale in STANDARD_SCALES:
-        if scale < scale_min or scale > scale_max:
-            continue
-        log_pos = np.log2(scale / scale_min) / np.log2(scale_max / scale_min)
-        pixel_pos = (n_scales - 1) * log_pos
-        scale_tick_positions.append(pixel_pos)
-        scale_tick_labels.append(f"{scale:.2f}" if scale < 1 else str(int(scale)))
+    rate_tick_positions, rate_tick_labels = _tick_columns(r_rates, n_rates)
+    scale_tick_positions, scale_tick_labels = _tick_columns(r_scales, n_scales)
 
     ax.set_title(title, fontsize=title_fontsize)
     ax.set_xlabel("Rate (Hz)", fontsize=label_fontsize)
@@ -373,6 +407,15 @@ def plt_rsf(
 
     ax.set_xticks(rate_tick_positions)
     ax.set_xticklabels(rate_tick_labels)
+    # The innermost negative and positive rates sit on neighbouring
+    # columns and their labels can run together; splay them off the midline.
+    mid = (n_rates - 1) / 2
+    for i in range(len(rate_tick_positions) - 1):
+        left, right = rate_tick_positions[i], rate_tick_positions[i + 1]
+        if left < mid < right and right - left <= 1:
+            labels = ax.get_xticklabels()
+            labels[i].set_horizontalalignment("right")
+            labels[i + 1].set_horizontalalignment("left")
     ax.set_yticks(scale_tick_positions)
     ax.set_yticklabels(scale_tick_labels)
 
@@ -383,7 +426,8 @@ def plt_rsf(
 
     if standalone:
         plt.tight_layout()
-        _show()
+        if show:
+            _show()
 
     return ax
 
@@ -398,6 +442,7 @@ def plt_rsf_grid(
     cmap: str = "viridis",
     suptitle: str | None = None,
     save_path: str | None = None,
+    show: bool = True,
 ) -> None:
     """Plot multiple RSF representations in a grid.
 
@@ -424,6 +469,11 @@ def plt_rsf_grid(
         Overall figure title.
     save_path : str, optional
         If given, save the figure to this path at 200 DPI before showing.
+    show : bool, default True
+        Call :func:`matplotlib.pyplot.show` once drawn. Pass False to
+        save the figure first: on the inline backend of notebooks and
+        Spyder, show also closes the figure, so a ``savefig`` after it
+        writes an empty image.
 
     Raises
     ------
@@ -492,4 +542,5 @@ def plt_rsf_grid(
         plt.savefig(save_path, dpi=200, bbox_inches="tight")
         print(f"Saved to '{save_path}'")
 
-    _show()
+    if show:
+        _show()
